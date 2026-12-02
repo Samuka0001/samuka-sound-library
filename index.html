@@ -200,7 +200,7 @@ function editorialHome(sfx,music,n,bytes){const featured=editorialFeatured();con
 function bindEditorialHome(){const f=editorialFeatured();$('#featured').onclick=()=>{if(f)play(f)};$('#featureSearch').onclick=openSearch;$('#featureCollections').onclick=()=>navigate('lib');$('#featureDrive').onclick=()=>token?navigate('lib'):auth()}
 
 function render(){if(!isHits())hitsRelease();let [sfx,music,n,bytes]=counts();$('#homeNav').classList.toggle('selected',page==='home');$('#libNav').classList.toggle('selected',page==='lib');$('#manageNav').classList.toggle('selected',page==='manage');$('#connect span').textContent=token?'Conectado':'Conectar';$('#connect').classList.toggle('on',!!token);$('#connect').setAttribute('aria-label',token?'Drive conectado':'Conectar Drive');for(const [id,p] of [['headerHome','home'],['headerLibrary','lib'],['headerManage','manage']]){const b=$('#'+id);if(page===p)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}let main=$('#main');if(page==='manage'){renderManagement();return}if(page==='home'){main.innerHTML=editorialHome(sfx,music,n,bytes)+`<section class="section"><div class="row between"><div><div class="eyebrow">02 / DISCOVERY</div><h2>Explore por intenção.</h2></div><small>${loaded?'Catálogo conectado':'Inventário de referência'}</small></div>${posterNotice()}${posterWorlds(items().filter(t=>t.type==='sfx'))}</section>${!loaded?'<p class="notice section">Prévia do inventário auditado. Conecte o Google Drive para acessar seu acervo pessoal. Se ainda não tiver uma biblioteca, use a importação.</p>':''}`;$('#explore').onclick=()=>navigate('lib');bindEditorialHome();main.querySelectorAll('[data-stat]').forEach(b=>b.onclick=()=>{type=b.dataset.stat;navigate('lib')});bindTiles();return}
-main.innerHTML=`<section class="libraryhead"><div class="eyebrow">02 / YOUR CREATIVE SPACE</div><div class="row between"><h2>THE LIBRARY.</h2><div class="row"><button id="refreshLibrary"><svg class="samuka-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-4l3 6M4 12l3 6a7 7 0 0 0 12-4"/></svg> Atualizar acervo</button><button id="add" class="primary"><svg class="samuka-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Adicionar acervo</button></div></div><div class="tabs section"><button id="sfxTab" class="${type==='sfx'?'active':''}">Efeitos sonoros</button><button id="musicTab" class="${type==='music'?'active':''}">Trilhas sonoras</button></div><input class="search" id="search" type="search" placeholder="Buscar: Cinematic + Emocional…" aria-label="Busca inteligente" value="${esc(query)}"><div class="chips">${(type==='sfx'?['Suspense','Cinema','Tecnologia','Impacto','Humor','Transição']:['Cinematic','Épico','Emocional','Alegre','Agitado','Suspense','Inspirador']).map(x=>`<button data-q="${x}">${x}</button>`).join('')}</div></section><section id="results"></section>`;$('#add').onclick=importDialog;$('#refreshLibrary').onclick=()=>token?refresh().catch(error):auth();$('#sfxTab').onclick=()=>switchType('sfx');$('#musicTab').onclick=()=>switchType('music');$('#search').oninput=e=>{query=e.target.value;limit=60;results()};main.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{query=b.dataset.q;$('#search').value=query;folder='';subpath='';category='';results()});results()}
+main.innerHTML=`<section class="libraryhead"><div class="eyebrow">02 / YOUR CREATIVE SPACE</div><div class="row between"><h2>THE LIBRARY.</h2><div class="row"><button id="refreshLibrary"><svg class="samuka-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-4l3 6M4 12l3 6a7 7 0 0 0 12-4"/></svg> Atualizar acervo</button><button id="add" class="primary"><svg class="samuka-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Adicionar acervo</button></div></div><div class="tabs section"><button id="sfxTab" class="${type==='sfx'?'active':''}">Efeitos sonoros</button><button id="musicTab" class="${type==='music'?'active':''}">Trilhas sonoras</button></div><input class="search" id="search" type="search" placeholder="Buscar: Cinematic + Emocional…" aria-label="Busca inteligente" value="${esc(query)}"><div class="chips">${(type==='sfx'?['Suspense','Cinema','Tecnologia','Impacto','Humor','Transição']:['Cinematic','Épico','Emocional','Alegre','Agitado','Suspense','Inspirador']).map(x=>`<button data-q="${x}">${x}</button>`).join('')}</div></section><section id="results"></section>`;$('#add').onclick=importDialog;$('#refreshLibrary').onclick=()=>token?refresh().catch(error):auth();$('#sfxTab').onclick=()=>switchType('sfx');$('#musicTab').onclick=()=>switchType('music');$('#search').oninput=e=>{query=e.target.value;limit=60;results()};main.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{query=b.dataset.q;$('#search').value=query;folder='';subpath='';category='';results()});bindRenameLibrary();results()}
 function switchType(t){motionSwap(()=>{type=t;folder='';subpath='';category='';query='';limit=60})}
 const posterArt={
 'cinematico':['#274e70',`<path d="M220 4L408 113 251 220 63 104Z" fill="#081722" stroke="#598da9"/><g fill="none" stroke="#a7d9ed"><ellipse cx="270" cy="106" rx="89" ry="58" stroke-width="3"/><ellipse cx="270" cy="106" rx="61" ry="39"/><ellipse cx="270" cy="106" rx="23" ry="17" stroke-width="4"/></g><path d="M0 163L200 112 246 118 0 205Z" fill="#7cb8d7" opacity=".3"/>`],
@@ -253,7 +253,7 @@ async function prepareDelta(generation){if(deltaGeneration!==generation){deltaGe
 const originalRefresh=refresh;let refreshFlight=null,refreshGeneration=-1;
 function catalogSignature(list){return JSON.stringify(list.map(t=>[t.id,JSON.stringify(t)]).sort((a,b)=>a[0].localeCompare(b[0])))}
 function patchChildren(host,html){const template=document.createElement('template');template.innerHTML=html;const key=n=>n.nodeType===1?(n.id||n.dataset.folder&&'f:'+n.dataset.folder||n.dataset.group&&'g:'+n.dataset.group||n.querySelector(':scope > [data-play]')?.dataset.play||n.dataset.hfeatured||''):'';function sync(a,b){if(a.nodeType!==b.nodeType||a.nodeName!==b.nodeName){a.replaceWith(b);return}if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return}if(a.tagName==='CANVAS')return;if(a.isEqualNode(b))return;for(const x of [...a.attributes])if(!b.hasAttribute(x.name))a.removeAttribute(x.name);for(const x of b.attributes)if(a.getAttribute(x.name)!==x.value)a.setAttribute(x.name,x.value);merge(a,b)}function merge(a,b){const desired=[...b.childNodes];for(let i=0;i<desired.length;i++){const n=desired[i],k=key(n);let old=a.childNodes[i];if(k&&(!old||key(old)!==k)){const match=[...a.childNodes].slice(i+1).find(x=>key(x)===k);if(match){a.insertBefore(match,old||null);old=match}else{a.insertBefore(n,old||null);continue}}if(old)sync(old,n);else a.append(n)}while(a.childNodes.length>desired.length)a.lastChild.remove()}merge(host,template.content)}
-function updateCatalogView(){const main=$('#main'),shell=$('.shell'),y=window.scrollY,sy=shell.scrollTop;if(page==='lib'&&$('#results'))results(true);else if(page==='home'){const [sfx,music,n,bytes]=counts();const temp=document.createElement('template');temp.innerHTML=editorialHome(sfx,music,n,bytes);for(const sel of ['.editorial-metrics','.editorial-status']){const old=main.querySelector(sel),next=temp.content.querySelector(sel);if(old&&next)patchChildren(old,next.innerHTML)}const grid=main.querySelector('.poster-worlds');if(grid){const t=document.createElement('template');t.innerHTML=posterWorlds(items().filter(t=>t.type==='sfx'));patchChildren(grid,t.content.firstElementChild.innerHTML);bindTiles()}}else if(page==='manage')renderManagement(true);shell.scrollTop=sy;if(window.scrollY!==y)window.scrollTo(0,y)}
+function updateCatalogView(){bindRenameLibrary();const main=$('#main'),shell=$('.shell'),y=window.scrollY,sy=shell.scrollTop;if(page==='lib'&&$('#results'))results(true);else if(page==='home'){const [sfx,music,n,bytes]=counts();const temp=document.createElement('template');temp.innerHTML=editorialHome(sfx,music,n,bytes);for(const sel of ['.editorial-metrics','.editorial-status']){const old=main.querySelector(sel),next=temp.content.querySelector(sel);if(old&&next)patchChildren(old,next.innerHTML)}const grid=main.querySelector('.poster-worlds');if(grid){const t=document.createElement('template');t.innerHTML=posterWorlds(items().filter(t=>t.type==='sfx'));patchChildren(grid,t.content.firstElementChild.innerHTML);bindTiles()}}else if(page==='manage')renderManagement(true);shell.scrollTop=sy;if(window.scrollY!==y)window.scrollTo(0,y)}
 refresh=async function(){const generation=sessionGeneration;if(refreshFlight&&refreshGeneration===generation)return refreshFlight;const initial=posterPhase()!=='live',before=catalogSignature(tracks),previous=tracks,oldRoot=root,oldLoaded=loaded;refreshGeneration=generation;const task=(async()=>{if(initial){posterLoad='loading';render()}try{let delta;try{delta=await prepareDelta(generation)}catch(e){if(generation!==sessionGeneration)return;deltaCursor='';deltaFolders.clear();deltaParents.clear();delta={changed:true,profiles:true,cursor:''};console.warn('Sincronização completa de segurança',e.message)}if(generation!==sessionGeneration)return;deltaActive=true;try{if(initial||delta.changed||!deltaCursor)await originalRefresh()}finally{deltaActive=false}if(generation!==sessionGeneration)return;if(initial||delta.profiles||delta.changed)await loadProfiles(root,generation);if(generation===sessionGeneration)deltaCursor=delta.cursor;if(generation!==sessionGeneration)return;posterLoad='ready';if(initial)render();else if(before!==catalogSignature(tracks))updateCatalogView()}catch(e){if(generation===sessionGeneration){if(initial){posterLoad='error';render()}else{tracks=previous;root=oldRoot;loaded=oldLoaded;posterLoad='ready';console.warn('Sincronização adiada',e.message)}}if(initial)throw e}})();refreshFlight=task;try{return await task}finally{if(refreshFlight===task)refreshFlight=null}};
 
 const originalNameLabel='Samuka — nome original: ';
@@ -269,25 +269,45 @@ function cleanAudioFilename(name){
  const outerQuote=title.match(/^(?:"([^"]+)"|“([^”]+)”|«([^»]+)»|'([^']+)')$/);
  if(outerQuote)title=outerQuote.slice(1).find(Boolean);
  else title=title.replace(/"[^"]*"|“[^”]*”|«[^»]*»|‘[^’]*’|(?<![\p{L}\p{N}])'[^']*'(?![\p{L}\p{N}])/gu,' ');
- title=title.replace(/_/g,' ').replace(/\b(?:royalty[ -]+free|copyright[ -]+free|no copyright|free download|free music|free sound effects?|download now|byeditorpro)\b/gi,' ');
+ title=title.replace(/_/g,' ');
+ const stockPrefix=/^\s*(?:zapsplat|freesound|pixabay|artlist|epidemic sound)\b[\s_.–—:-]*/i;
+ const stock=stockPrefix.test(title);
+ if(stock)title=title.replace(stockPrefix,'').replace(/\b(?:sound design|sound effects?|stock audio)\b/gi,' ').replace(/[\s_-]+\d{5,}\s*$/,'');
+ const horizon=stock&&title.trim().match(/^cinematic horizon wondrous epic musical texture landscape\s+(.+)$/i);
+ if(horizon)title='Horizon – '+horizon[1].replace(/\b(?:magnificent|beautiful)\b/gi,' ');
+ else if(stock||title.trim().split(/\s+/).length>10){
+  title=title.replace(/\b(?:final version|professional quality|high quality|sound effects?|sound design|background music|stock audio)\b/gi,' ');
+ }
+ if(stock)title=title.replace(/(^|[\s-])([a-z])/g,(_,space,letter)=>space+letter.toUpperCase());
+ title=title.replace(/\b(?:royalty[ -]+free|copyright[ -]+free|no copyright|free download|free music|free sound effects?|download now|byeditorpro)\b/gi,' ');
  title=title.replace(/^\s*free\s*[-–—:|]\s*|\s*[-–—:|]\s*free\s*$/gi,' ');
  title=title.replace(/\s+/g,' ').replace(/^[\s|–—:;_-]+|[\s|–—:;_-]+$/g,'');
  return /[\p{L}\p{N}]/u.test(title)?title+extension:name;
 }
-function renameFolderTracks(){
- if(!token||!loaded||!folder||category)return [];
- return tracks.filter(t=>t.owned&&t.type===type&&t.collection===folder&&t.path===subpath&&t.parentId);
+function renameFolderTracks(all=false){
+ if(!token||!loaded||(!all&&(!folder||category)))return [];
+ return tracks.filter(t=>t.owned&&t.parentId&&(all||t.type===type&&t.collection===folder&&(!subpath||t.path===subpath||t.path.startsWith(subpath+'/'))));
+}
+function renameLibraryButton(){
+ return renameFolderTracks(true).some(t=>t.canRename)?'<button id="renameLibrary" class="ghost">Revisar nomes do acervo</button>':'';
+}
+function bindRenameLibrary(){
+ const host=$('.libraryhead');
+ if(!host)return;
+ if(!renameLibraryButton()){$('#renameLibrary')?.remove();return}
+ if(!$('#renameLibrary'))$('#refreshLibrary').insertAdjacentHTML('beforebegin',renameLibraryButton());
+ $('#renameLibrary').onclick=()=>reviewFolderNames(true);
 }
 function renameFolderButton(){
  return renameFolderTracks().some(t=>t.canRename)?'<button class="ghost" id="renameFolder">Revisar nomes da pasta</button>':'';
 }
 function bindRenameFolder(host){
  const button=host.querySelector('#renameFolder');
- if(button)button.onclick=reviewFolderNames;
+ if(button)button.onclick=()=>reviewFolderNames();
 }
 function renameKey(name){return name.normalize('NFC').toLocaleLowerCase('pt-BR')}
 function proposedFolderNames(files,tracksInFolder){
- const eligible=new Set(tracksInFolder.filter(t=>t.canRename).map(t=>t.id));
+ const eligible=new Map(tracksInFolder.filter(t=>t.canRename).map(t=>[t.id,t]));
  const occupied=new Set(files.map(f=>renameKey(f.name))),claimed=new Set();
  const changes=[];
  for(const file of files){
@@ -296,28 +316,37 @@ function proposedFolderNames(files,tracksInFolder){
   if(name===file.name)continue;
   const conflict=(key!==renameKey(file.name)&&occupied.has(key))||claimed.has(key);
   claimed.add(key);
-  changes.push({id:file.id,before:file.name,name,conflict});
+  const {parentId:parent,collection,path,type:library}=eligible.get(file.id);
+  changes.push({id:file.id,before:file.name,name,conflict,parent,location:[library==='music'?'Trilhas Sonoras':'Efeitos Sonoros',collection,path].filter(Boolean).join(' › ')});
  }
  return changes;
 }
-async function reviewFolderNames(){
+async function reviewFolderNames(all=false){
  if(busy)return;
- const selected=renameFolderTracks(),parent=selected[0]?.parentId,generation=sessionGeneration;
- const label=[folder,subpath].filter(Boolean).join(' › ');
- if(!parent)return;
- if(selected.some(t=>t.parentId!==parent)){error(Error('Selecione uma única pasta do Drive.'));return}
+ const selected=renameFolderTracks(all),generation=sessionGeneration;
+ const label=all?'Trilhas Sonoras e Efeitos Sonoros':[folder,subpath].filter(Boolean).join(' › ');
+ if(!selected.some(t=>t.canRename))return;
+ const groups=new Map();
+ for(const track of selected){
+  if(!groups.has(track.parentId))groups.set(track.parentId,[]);
+  groups.get(track.parentId).push(track);
+ }
  busy=true;
  try{
-  const files=await list(qstr(parent)+' in parents');
+  const changes=[];
+  for(const [parent,group] of groups){
+   if(generation!==sessionGeneration)return;
+   const files=await list(qstr(parent)+' in parents');
+   changes.push(...proposedFolderNames(files,group));
+  }
   if(generation!==sessionGeneration)return;
-  const changes=proposedFolderNames(files,selected);
-  modal(`<div class="row between"><h2>Revisar nomes da pasta</h2><button data-close>Fechar</button></div><p>${esc(label)}</p><p class="muted">Arquivos diretamente nesta pasta. Desmarque os nomes que deseja manter.</p><div class="list rename-preview">${changes.map((c,i)=>`<label class="manage-log row"><input type="checkbox" data-rename-index="${i}" ${c.conflict?'disabled':'checked'}><span><small>${esc(c.before)}</small><br><strong>${esc(c.name)}</strong>${c.conflict?'<br><small>Nome em uso nesta pasta</small>':''}</span></label>`).join('')||'<p class="notice">Nenhum nome precisa dessa limpeza.</p>'}</div>${changes.some(c=>!c.conflict)?'<button class="primary" id="applyFolderNames">Aplicar nomes selecionados</button>':''}<p id="renameStatus" role="status"></p>`);
+  modal(`<div class="row between"><h2>Revisar nomes ${all?'do acervo':'da pasta'}</h2><button data-close>Fechar</button></div><p>${esc(label)}</p><p class="muted">Revise os arquivos das coleções e subpastas. Desmarque os nomes que deseja manter.</p><div class="list rename-preview">${changes.map((c,i)=>`<label class="manage-log row"><input type="checkbox" data-rename-index="${i}" ${c.conflict?'disabled':'checked'}><span><small>${esc(c.location)}</small><br><small>${esc(c.before)}</small><br><strong>${esc(c.name)}</strong>${c.conflict?'<br><small>Nome em uso nesta pasta</small>':''}</span></label>`).join('')||'<p class="notice">Nenhum nome precisa dessa limpeza.</p>'}</div>${changes.some(c=>!c.conflict)?'<button class="primary" id="applyFolderNames">Aplicar nomes selecionados</button>':''}<p id="renameStatus" role="status"></p>`);
   const apply=$('#applyFolderNames');
-  if(apply)apply.onclick=()=>applyFolderNames(parent,changes,generation);
+  if(apply)apply.onclick=()=>applyFolderNames(changes,generation);
  }catch(e){error(e)}
  finally{busy=false}
 }
-async function applyFolderNames(parent,changes,generation){
+async function applyFolderNames(changes,generation){
  if(busy||generation!==sessionGeneration)return;
  const dialog=$('#modal'),status=$('#renameStatus'),apply=$('#applyFolderNames');
  const checked=[...dialog.querySelectorAll('[data-rename-index]:checked:not(:disabled)')].map(input=>Number(input.dataset.renameIndex));
@@ -329,7 +358,7 @@ async function applyFolderNames(parent,changes,generation){
  const failures=[];
  try{
   for(const i of checked){
-   const change=changes[i];
+   const change=changes[i],parent=change.parent;
    status.textContent=`Renomeando ${renamed+failures.length+1} de ${checked.length}…`;
    try{
     if(generation!==sessionGeneration)throw Error('Sessão alterada.');
@@ -343,6 +372,8 @@ async function applyFolderNames(parent,changes,generation){
     const updated=await json(endpoint+'?fields=id,name&supportsAllDrives=true',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:change.name,description})});
     if(updated.id!==change.id||updated.name!==change.name)throw Error('O Drive ainda não confirmou a alteração.');
     renamed++;
+    for(const track of tracks)if(track.id===change.id){track.original=updated.name;track.name=clean(updated.name)}
+    deltaFolders.delete(parent);
     dialog.querySelector(`[data-rename-index="${i}"]`).checked=false;
    }catch(e){
     failures.push(change.before+' · '+e.message);
@@ -350,6 +381,8 @@ async function applyFolderNames(parent,changes,generation){
    }
   }
   if(renamed&&generation===sessionGeneration){
+   updateCatalogView();
+   deltaCursor='';
    await refresh();
   }
  }catch(e){failures.push('Atualização do catálogo · '+e.message)}
