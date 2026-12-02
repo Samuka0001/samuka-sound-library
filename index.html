@@ -489,15 +489,43 @@ async function readBatchSummaries(folder,generation){
 function batchPercent(done,total){
  return (total?Math.round(done/total*1000)/10:0).toLocaleString('pt-BR')+'%';
 }
+const batchControlPending=new Map(),batchControlStamps=new Map();
+async function controlBatch(id,action){
+ if(!/^[0-9a-f-]{36}$/.test(id)||batchControlPending.has(id))return;
+ const generation=sessionGeneration;
+ const directory=managementLocator?.dir;
+ if(!directory)return;
+ batchControlPending.set(id,action);renderManagement(true);
+ try{
+  const stamp=Date.now()+'-'+crypto.randomUUID().slice(0,8);
+  batchControlStamps.set(id,stamp);
+  await json(API+'/files?fields=id&supportsAllDrives=true',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({name:'smart-batch-control-'+id+'-'+stamp+'-'+action,parents:[directory],mimeType:'application/octet-stream'})
+  });
+  if(generation===sessionGeneration)scheduleManagement(0);
+ }catch(e){
+  if(generation===sessionGeneration){batchControlPending.delete(id);batchControlStamps.delete(id);renderManagement(true);error(e)}
+ }
+}
 function transferCenterHTML(){
  const reports=managementData?.batches||{};
  const cards=[...batchSummaries.values()].reverse().map(b=>{
   const detail=b.transferred+'/'+b.total+' transferidos ('+batchPercent(b.transferred,b.total)+') · '+b.duplicate+' duplicados · '+b.failed+' falhas · '+b.pending+' pendentes';
   const report=Object.hasOwn(reports,b.id)?reports[b.id]:null;
   const valid=report&&[report.analyzed,report.corrected,report.uncertain,report.failed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=b.total)&&report.corrected<=report.analyzed;
-  const intelligence=valid?`<progress aria-label="Análise do lote" max="${b.total||1}" value="${report.analyzed}"></progress><small>${report.analyzed}/${b.total} analisados (${batchPercent(report.analyzed,b.total)}) · ${report.corrected}/${b.total} corrigidos · ${report.uncertain} incertos · ${report.failed} falhas na análise</small>`:'<small>'+(managementData&&!managementData.workerVersion?'Worker antigo conectado. Use o CMD V5.3 para acompanhar a análise do lote.':'Aguardando análise do Worker')+'</small>';
-  const status=b.duplicate===b.total||valid&&report.corrected+b.duplicate===b.total?'Concluído':'Com etapas pendentes';
-  return `<article class="manage-log" id="batch-${esc(b.id)}"><div class="row between"><strong>${esc(b.label)}</strong><small>${status}</small></div><progress aria-label="Transferência do lote" max="${b.total||1}" value="${b.transferred}"></progress><small>${detail}</small>${intelligence}</article>`;
+  const intelligence=valid?`<progress aria-label="Análise do lote" max="${b.total||1}" value="${report.analyzed}"></progress><small>${report.analyzed}/${b.total} analisados (${batchPercent(report.analyzed,b.total)}) · ${report.corrected}/${b.total} verificados · ${report.uncertain} incertos · ${report.failed} falhas na análise</small>`:'<small>'+(managementData&&!managementData.workerVersion?'Worker antigo conectado. Use o CMD V5.3 para acompanhar a análise do lote.':'Aguardando análise do Worker')+'</small>';
+  const complete=b.duplicate===b.total||valid&&report.corrected+b.duplicate===b.total;
+  const pending=batchControlPending.get(b.id);
+  const status=complete?'Concluído':pending==='pause'?'Pausa solicitada':pending==='resume'?'Retomada solicitada':pending==='retry'?'Nova tentativa solicitada':report?.paused?'Análise pausada':'Com etapas pendentes';
+  const progress=managementData?.progress;
+  const current=progress?.batchId===b.id&&progress.phase==='import'&&!report?.paused&&progress.current
+   ?`<small>${esc(progress.step||'Em análise')} · ${esc(progress.current)}</small>`:'';
+  const command=report?.paused?'resume':'pause';
+  const actions=valid&&typeof report.paused==='boolean'&&!complete
+   ?`<div class="row"><button data-batch-command="${command}" data-batch-id="${esc(b.id)}" ${pending?'disabled':''}>${report.paused?'Retomar análise':'Pausar após o arquivo atual'}</button>${report.failed&&!report.paused?`<button data-batch-command="retry" data-batch-id="${esc(b.id)}" ${pending?'disabled':''}>Tentar falhas de novo</button>`:''}</div>`:'';
+
+  return `<article class="manage-log" id="batch-${esc(b.id)}"><div class="row between"><strong>${esc(b.label)}</strong><small>${status}</small></div><progress aria-label="Transferência do lote" max="${b.total||1}" value="${b.transferred}"></progress><small>${detail}</small>${intelligence}${current}${actions}</article>`;
  }).join('');
  return `<section id="transfer-center"><h3>Transfer Center</h3>${cards||'<p class="muted">Nenhum lote registrado.</p>'}</section>`;
 }
@@ -630,6 +658,7 @@ function renderManagement(incremental=false){
  const history=rows.map(r=>`<article class="manage-log"><div class="row between"><small>${esc(String(r.status||''))}</small><small>${Number.isFinite(r.time)?esc(new Date(r.time*1000).toLocaleString('pt-BR')):''}</small></div>${r.before&&r.before!==r.after?`<div class="before">${esc(String(r.before))}</div>`:''}<strong>${esc(String(r.after||r.before||'Áudio'))}</strong><small>${esc(String(r.from||''))}</small><div class="destination">${r.to?esc(String(r.to)):''}</div><small>${esc(String(r.reason||''))}</small></article>`).join('');
  const manageHTML=`<section class="management"><div class="eyebrow">03 / SMART MANAGEMENT</div><h2>Gerenciamento.</h2><p class="muted">Seu acervo se organiza sozinho. Acompanhe as decisões do Worker, sem renomear ou mover arquivos manualmente.</p><div class="manage-pills"><span>Nome + duração + IA</span><span>Otimização de nomes</span><span>Reclassificação automática</span><span>Integridade verificada</span><span>Perfis e afinidades</span></div><div class="manage-status"><div class="manage-auto">ESTADO DO WORKER${data?.workerVersion?' · V'+esc(data.workerVersion):''}</div><p>${!token?'Conecte o Google Drive para consultar o seu acervo.':managementError?esc(managementError):!data?'Aguardando o primeiro relatório do CMD V5.':((Date.now()/1000-data.updated>120?'Comunicação desatualizada · ':'Relatório recente · ')+'Última comunicação '+esc(new Date(data.updated*1000).toLocaleString('pt-BR')))}</p>${!token?'<button id="manageConnect" class="primary">Conectar Drive</button>':''}</div>${managementProgressHTML(data)}${transferCenterHTML()}<div class="manage-grid"><div class="manage-stat"><span>Arquivos avaliados</span><strong>${count(data?.reviewed)}</strong></div><div class="manage-stat"><span>Correções de acervo</span><strong>${count(data?.changed)}</strong></div><div class="manage-stat"><span>Resultados incertos</span><strong>${count(data?.uncertain)}</strong></div></div><p class="muted">Perfis sonoros registrados: ${count(data?.profiles)}. ${profileWarning?esc(profileWarning):'As afinidades secundárias aparecem na biblioteca e na busca combinada.'}</p><h3>Histórico inteligente.</h3><p class="muted">Últimas 150 ocorrências registradas pelo Worker.</p>${history||'<p class="notice">Nenhuma alteração registrada ainda.</p>'}</section>`;
  if(incremental&&main.querySelector('.management'))patchChildren(main,manageHTML);else main.innerHTML=manageHTML;if($('#manageConnect'))$('#manageConnect').onclick=auth;
+ main.querySelectorAll('[data-batch-command]').forEach(button=>button.onclick=()=>controlBatch(button.dataset.batchId,button.dataset.batchCommand));
 }
 let managementLocator=null,managementTimer=0,managementFailures=0;
 const managementReportName='smart-management-v4.json';
@@ -674,6 +703,11 @@ async function pollManagement(){
    if(next?.version!==4||!Array.isArray(next.history)||!Number.isFinite(next.updated))throw Error('Relatório inválido.');
   }
   if(generation!==sessionGeneration||activeRoot!==root)return;
+  for(const [id,action] of batchControlPending){
+   if(next?.batches?.[id]?.lastControl?.action===action&&next.batches[id].lastControl.stamp===batchControlStamps.get(id)){
+    batchControlPending.delete(id);batchControlStamps.delete(id);
+   }
+  }
   managementData=next;managementRevision=revision;managementError='';managementFailures=0;
 
  }catch(e){
@@ -822,7 +856,7 @@ async function hitsLoadGLB(file){const ver=++hitsLoadVersion,note=$('#hitsModelN
 const hitsOriginalDraw=drawRows;drawRows=function(){hitsOriginalDraw();hitsSync()};
 
 function forgetSession(){clearTimeout(sessionTimer);sessionTimer=0;try{localStorage.removeItem('ssl.session')}catch{}}
-function endSession(){profileCache.clear();profileAccount='';profileWarning='';managementData=null;managementError='';managementRevision=null;managementLocator=null;managementFailures=0;batchSummaries.clear();batchLastList=0;clearTimeout(managementTimer);sessionGeneration++;authPending=false;forgetSession();stop();token='';expires=0;root='';tracks=[];sourceList=[];sourceErrors=[];loaded=false;posterLoad='idle';peaks.clear();hitsDur.clear();motionCancel();render()}
+function endSession(){profileCache.clear();profileAccount='';profileWarning='';managementData=null;managementError='';managementRevision=null;managementLocator=null;managementFailures=0;batchSummaries.clear();batchControlPending.clear();batchControlStamps.clear();batchLastList=0;clearTimeout(managementTimer);sessionGeneration++;authPending=false;forgetSession();stop();token='';expires=0;root='';tracks=[];sourceList=[];sourceErrors=[];loaded=false;posterLoad='idle';peaks.clear();hitsDur.clear();motionCancel();render()}
 function keepSession(){clearTimeout(sessionTimer);sessionTimer=setTimeout(endSession,Math.max(0,expires-Date.now()-5000))}
 function restoreSession(){const saved=read('session',null);if(saved&&typeof saved.token==='string'&&saved.token&&Number.isFinite(saved.expires)&&saved.expires>Date.now()+60000&&clientId&&(!saved.clientId||saved.clientId===clientId)){token=saved.token;expires=saved.expires;keepSession()}else forgetSession()}
 addEventListener('storage',e=>{if(e.key==='ssl.session'&&token){const saved=read('session',null);if(!saved||saved.token!==token){sessionGeneration++;clearTimeout(sessionTimer);stop();token='';expires=0;root='';tracks=[];sourceList=[];sourceErrors=[];loaded=false;posterLoad='idle';peaks.clear();hitsDur.clear();motionCancel();render()}}});
