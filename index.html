@@ -119,7 +119,7 @@ body.reduce:after,body.reduce .ambient:after,body.reduce .editorial-object *{ani
 
 /* Management: keep existing graphite theme and mobile touch targets. */
 .rename-preview{max-height:50vh;overflow:auto;margin:12px 0}.rename-preview label{justify-content:flex-start;align-items:flex-start;overflow-wrap:anywhere}.rename-preview input[type=checkbox]{width:auto;flex:none;margin-top:4px}
-#transfer-center progress{width:100%;accent-color:var(--accent)}
+#transfer-center article small{display:block}#transfer-center progress{width:100%;accent-color:var(--accent)}
 .management{padding:20px 0 36px;max-width:1100px;margin:auto}.management h2{margin:8px 0;font-size:clamp(28px,5vw,48px);line-height:1.1;letter-spacing:-.045em}.management p{line-height:1.5}.manage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0}.manage-stat,.manage-log,.manage-status{border:1px solid var(--line);border-radius:16px;background:rgba(17,22,28,.65);padding:16px;min-width:0}.manage-stat span{display:block;color:var(--muted);font-size:12px}.manage-stat strong{display:block;font-size:clamp(24px,4vw,36px);margin-top:7px;font-variant-numeric:tabular-nums}.manage-status{margin:15px 0}.manage-status strong{color:#b6e4cb}.manage-log{margin:10px 0;overflow-wrap:anywhere}.manage-log strong{display:block;margin:7px 0}.manage-log small{color:var(--muted);line-height:1.5}.manage-log .before{color:var(--muted);font-size:12px;text-decoration:line-through}.manage-log .destination{color:#b6e4cb;font-size:13px}.manage-auto{display:flex;gap:10px;align-items:center;color:#b6e4cb;font-size:12px}.manage-auto:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}.manage-pills{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}.manage-pills span{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:7px 11px;color:var(--muted)}.bottom{gap:8px}.bottom button{min-width:0;flex:1;max-width:160px;min-height:44px}.editorial-menu{gap:10px}@media(max-width:480px){.manage-grid{gap:6px}.manage-stat{padding:11px 7px}.manage-stat span{font-size:10px}.manage-log,.manage-status{padding:12px}.bottom button{font-size:11px}}
 .manage-progress{margin:16px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:rgba(17,22,28,.65);overflow-wrap:anywhere}.manage-progress-top{display:flex;justify-content:space-between;gap:12px;align-items:center}.manage-progress-top strong{font-size:clamp(30px,7vw,48px);font-variant-numeric:tabular-nums;letter-spacing:-.045em}.manage-progress progress{appearance:none;width:100%;height:9px;display:block;margin:14px 0;background:#30353d;border:0;border-radius:99px;overflow:hidden}.manage-progress progress::-webkit-progress-bar{background:#30353d;border-radius:99px}.manage-progress progress::-webkit-progress-value{background:#a7d7bd;border-radius:99px;transition:width .35s ease}.manage-progress progress::-moz-progress-bar{background:#a7d7bd;border-radius:99px}.manage-progress progress:not([value]){background:linear-gradient(90deg,#30353d,#a7d7bd,#30353d);background-size:200% 100%;animation:manage-shift 2s linear infinite}@keyframes manage-shift{to{background-position:200% 0}}.manage-progress-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.manage-progress-meta span{display:block;color:var(--muted);font-size:12px}.manage-progress-meta strong{display:block;font-size:16px;margin-top:4px}.manage-progress-current{color:var(--muted);font-size:13px;margin-top:12px}.manage-progress-stale{color:#d7ba80}@media(prefers-reduced-motion:reduce){.manage-progress progress{animation:none;transition:none}}
 
@@ -447,10 +447,11 @@ async function smartDriveFiles(id,seen,blocked,check){
 }
 const batchPrefix='smart-import-batch-v1-',driveUpload='https://www.googleapis.com/upload/drive/v3/files';
 let batchSummaries=new Map(),batchLastList=0;
+const cancelledBatches=new Map();
 function batchSummary(batch){
  const totals={transferred:0,duplicate:0,failed:0,pending:0};
  for(const item of batch.items)totals[item.transfer]++;
- return {id:batch.id,label:batch.label,total:batch.items.length,...totals};
+ return {id:batch.id,label:batch.label,source:batch.source,total:batch.items.length,...totals};
 }
 async function storeBatch(batch,folder){
  const summary=batchSummary(batch),boundary='samuka_'+crypto.randomUUID();
@@ -466,15 +467,21 @@ async function storeBatch(batch,folder){
  batchSummaries.set(batch.id,summary);
  if(page==='manage')renderManagement(true);
 }
-async function readBatchSummaries(folder,generation){
- if(!folder||Date.now()-batchLastList<12000)return;
+async function readBatchSummaries(folder,generation,duringImport=false){
+ if(!folder||!duringImport&&Date.now()-batchLastList<12000)return;
  batchLastList=Date.now();
- const result=new Map();
+ const result=new Map(),commands=new Map();
  let cursor='';
  do{
-  const params=new URLSearchParams({q:'trashed=false and '+qstr(folder)+' in parents and name contains '+qstr(batchPrefix),fields:'nextPageToken,files(name,description)',pageSize:'1000',...(cursor?{pageToken:cursor}:{})});
+  const params=new URLSearchParams({q:'trashed=false and '+qstr(folder)+' in parents and (name contains '+qstr(batchPrefix)+' or name contains '+qstr('smart-batch-control-')+')',fields:'nextPageToken,files(name,description)',pageSize:'1000',...(cursor?{pageToken:cursor}:{})});
   const data=await json(API+'/files?'+params,{cache:'no-store'});
   for(const file of data.files||[]){
+   const command=/^smart-batch-control-([0-9a-f-]{36})-(\d{13}-[0-9a-f]{8})-(pause|resume|retry|cancel)$/.exec(file.name);
+   if(command){
+    const [,id,stamp,action]=command;
+    if(stamp>(commands.get(id)?.stamp||''))commands.set(id,{stamp,action});
+    continue;
+   }
    try{
     const summary=JSON.parse(file.description);
     const counts=[summary.transferred,summary.duplicate,summary.failed,summary.pending];
@@ -483,7 +490,8 @@ async function readBatchSummaries(folder,generation){
   }
   cursor=data.nextPageToken||'';
  }while(cursor);
- if(generation!==sessionGeneration||busy)return;
+ if(generation!==sessionGeneration||busy&&!duringImport)return;
+ for(const [id,command] of commands)if(command.action==='cancel')cancelledBatches.set(id,command.stamp);
  batchSummaries=result;batchLastList=Date.now();
 }
 function batchPercent(done,total){
@@ -491,10 +499,12 @@ function batchPercent(done,total){
 }
 const batchControlPending=new Map(),batchControlStamps=new Map();
 async function controlBatch(id,action){
- if(!/^[0-9a-f-]{36}$/.test(id)||batchControlPending.has(id))return;
+ if(!/^[0-9a-f-]{36}$/.test(id)||!['pause','resume','retry','cancel'].includes(action))return;
+ if(action==='cancel'&&!confirm('Cancelar este lote e retirá-lo da fila? Os arquivos já copiados e os resultados do lote serão preservados no Drive.'))return;
  const generation=sessionGeneration;
  const directory=managementLocator?.dir;
  if(!directory)return;
+ if(batchControlPending.get(id)===action)return;
  batchControlPending.set(id,action);renderManagement(true);
  try{
   const stamp=Date.now()+'-'+crypto.randomUUID().slice(0,8);
@@ -503,14 +513,17 @@ async function controlBatch(id,action){
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({name:'smart-batch-control-'+id+'-'+stamp+'-'+action,parents:[directory],mimeType:'application/octet-stream'})
   });
-  if(generation===sessionGeneration)scheduleManagement(0);
+  if(generation===sessionGeneration){
+   if(action==='cancel'){cancelledBatches.set(id,stamp);batchControlPending.delete(id);batchControlStamps.delete(id)}
+   renderManagement(true);scheduleManagement(0);
+  }
  }catch(e){
   if(generation===sessionGeneration){batchControlPending.delete(id);batchControlStamps.delete(id);renderManagement(true);error(e)}
  }
 }
 function transferCenterHTML(){
  const reports=managementData?.batches||{};
- const cards=[...batchSummaries.values()].reverse().map(b=>{
+ const cards=[...batchSummaries.values()].reverse().filter(b=>!cancelledBatches.has(b.id)&&reports[b.id]?.lastControl?.action!=='cancel').map(b=>{
   const detail=b.transferred+'/'+b.total+' transferidos ('+batchPercent(b.transferred,b.total)+') · '+b.duplicate+' duplicados · '+b.failed+' falhas · '+b.pending+' pendentes';
   const report=Object.hasOwn(reports,b.id)?reports[b.id]:null;
   const valid=report&&[report.analyzed,report.corrected,report.uncertain,report.failed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=b.total)&&report.corrected<=report.analyzed;
@@ -521,9 +534,10 @@ function transferCenterHTML(){
   const progress=managementData?.progress;
   const current=progress?.batchId===b.id&&progress.phase==='import'&&!report?.paused&&progress.current
    ?`<small>${esc(progress.step||'Em análise')} · ${esc(progress.current)}</small>`:'';
-  const command=report?.paused?'resume':'pause';
-  const actions=valid&&typeof report.paused==='boolean'&&!complete
-   ?`<div class="row"><button data-batch-command="${command}" data-batch-id="${esc(b.id)}" ${pending?'disabled':''}>${report.paused?'Retomar análise':'Pausar após o arquivo atual'}</button>${report.failed&&!report.paused?`<button data-batch-command="retry" data-batch-id="${esc(b.id)}" ${pending?'disabled':''}>Tentar falhas de novo</button>`:''}</div>`:'';
+  const command=pending==='pause'||report?.paused&&pending!=='resume'?'resume':'pause';
+  const compatible=typeof report?.paused==='boolean'||/^5\.(?:[5-9]|\d{2,})$/.test(managementData?.workerVersion||'');
+  const actions=complete?'':`<div class="row">${compatible?`<button data-batch-command="${command}" data-batch-id="${esc(b.id)}">${command==='resume'?'Retomar análise':'Pausar após o arquivo atual'}</button>`:''}${report?.failed&&!report.paused?`<button data-batch-command="retry" data-batch-id="${esc(b.id)}" ${pending==='retry'?'disabled':''}>Tentar falhas de novo</button>`:''}<button data-batch-command="cancel" data-batch-id="${esc(b.id)}" ${pending==='cancel'?'disabled':''}>Cancelar e retirar da fila</button></div>`;
+
 
   return `<article class="manage-log" id="batch-${esc(b.id)}"><div class="row between"><strong>${esc(b.label)}</strong><small>${status}</small></div><progress aria-label="Transferência do lote" max="${b.total||1}" value="${b.transferred}"></progress><small>${detail}</small>${intelligence}${current}${actions}</article>`;
  }).join('');
@@ -562,6 +576,8 @@ function importDialog(){modal(`<div class="row between"><h2>Novo acervo.</h2><bu
    if(blocked.has(id))throw Error('Selecione uma pasta de origem fora das bibliotecas gerenciadas.');
    const meta=await json(API+'/files/'+encodeURIComponent(id)+'?fields=id,name,mimeType&supportsAllDrives=true');
    if(meta.mimeType!==folderMime)throw Error('A fonte precisa ser uma pasta.');
+   await readBatchSummaries(management, generation, true);
+   if([...batchSummaries.values()].some(batch=>batch.source===id&&batch.pending>0&&!cancelledBatches.has(batch.id)))throw Error('Esta pasta já tem um lote com transferência pendente. Confira o Transfer Center antes de importar novamente.');
    const files=await smartDriveFiles(id,new Set(),blocked,check);
    if(files.length)imports.push({files,batch:makeBatch(meta.name,files,id)});
   }
@@ -856,7 +872,7 @@ async function hitsLoadGLB(file){const ver=++hitsLoadVersion,note=$('#hitsModelN
 const hitsOriginalDraw=drawRows;drawRows=function(){hitsOriginalDraw();hitsSync()};
 
 function forgetSession(){clearTimeout(sessionTimer);sessionTimer=0;try{localStorage.removeItem('ssl.session')}catch{}}
-function endSession(){profileCache.clear();profileAccount='';profileWarning='';managementData=null;managementError='';managementRevision=null;managementLocator=null;managementFailures=0;batchSummaries.clear();batchControlPending.clear();batchControlStamps.clear();batchLastList=0;clearTimeout(managementTimer);sessionGeneration++;authPending=false;forgetSession();stop();token='';expires=0;root='';tracks=[];sourceList=[];sourceErrors=[];loaded=false;posterLoad='idle';peaks.clear();hitsDur.clear();motionCancel();render()}
+function endSession(){profileCache.clear();profileAccount='';profileWarning='';managementData=null;managementError='';managementRevision=null;managementLocator=null;managementFailures=0;batchSummaries.clear();batchControlPending.clear();batchControlStamps.clear();cancelledBatches.clear();batchLastList=0;clearTimeout(managementTimer);sessionGeneration++;authPending=false;forgetSession();stop();token='';expires=0;root='';tracks=[];sourceList=[];sourceErrors=[];loaded=false;posterLoad='idle';peaks.clear();hitsDur.clear();motionCancel();render()}
 function keepSession(){clearTimeout(sessionTimer);sessionTimer=setTimeout(endSession,Math.max(0,expires-Date.now()-5000))}
 function restoreSession(){const saved=read('session',null);if(saved&&typeof saved.token==='string'&&saved.token&&Number.isFinite(saved.expires)&&saved.expires>Date.now()+60000&&clientId&&(!saved.clientId||saved.clientId===clientId)){token=saved.token;expires=saved.expires;keepSession()}else forgetSession()}
 addEventListener('storage',e=>{if(e.key==='ssl.session'&&token){const saved=read('session',null);if(!saved||saved.token!==token){sessionGeneration++;clearTimeout(sessionTimer);stop();token='';expires=0;root='';tracks=[];sourceList=[];sourceErrors=[];loaded=false;posterLoad='idle';peaks.clear();hitsDur.clear();motionCancel();render()}}});
