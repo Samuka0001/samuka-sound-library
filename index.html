@@ -486,13 +486,16 @@ async function readBatchSummaries(folder,generation){
  if(generation!==sessionGeneration||busy)return;
  batchSummaries=result;batchLastList=Date.now();
 }
+function batchPercent(done,total){
+ return (total?Math.round(done/total*1000)/10:0).toLocaleString('pt-BR')+'%';
+}
 function transferCenterHTML(){
  const reports=managementData?.batches||{};
  const cards=[...batchSummaries.values()].reverse().map(b=>{
-  const detail=b.transferred+'/'+b.total+' transferidos · '+b.duplicate+' duplicados · '+b.failed+' falhas · '+b.pending+' pendentes';
+  const detail=b.transferred+'/'+b.total+' transferidos ('+batchPercent(b.transferred,b.total)+') · '+b.duplicate+' duplicados · '+b.failed+' falhas · '+b.pending+' pendentes';
   const report=Object.hasOwn(reports,b.id)?reports[b.id]:null;
   const valid=report&&[report.analyzed,report.corrected,report.uncertain,report.failed].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=b.total)&&report.corrected<=report.analyzed;
-  const intelligence=valid?`<progress aria-label="Análise do lote" max="${b.total||1}" value="${report.analyzed}"></progress><small>${report.analyzed}/${b.total} analisados · ${report.corrected}/${b.total} corrigidos · ${report.uncertain} incertos · ${report.failed} falhas na análise</small>`:'<small>Aguardando análise do Worker</small>';
+  const intelligence=valid?`<progress aria-label="Análise do lote" max="${b.total||1}" value="${report.analyzed}"></progress><small>${report.analyzed}/${b.total} analisados (${batchPercent(report.analyzed,b.total)}) · ${report.corrected}/${b.total} corrigidos · ${report.uncertain} incertos · ${report.failed} falhas na análise</small>`:'<small>'+(managementData&&!managementData.workerVersion?'Worker antigo conectado. Use o CMD V5.3 para acompanhar a análise do lote.':'Aguardando análise do Worker')+'</small>';
   const status=b.duplicate===b.total||valid&&report.corrected+b.duplicate===b.total?'Concluído':'Com etapas pendentes';
   return `<article class="manage-log" id="batch-${esc(b.id)}"><div class="row between"><strong>${esc(b.label)}</strong><small>${status}</small></div><progress aria-label="Transferência do lote" max="${b.total||1}" value="${b.transferred}"></progress><small>${detail}</small>${intelligence}</article>`;
  }).join('');
@@ -502,10 +505,15 @@ function makeBatch(label,files,source){
  return {version:1,id:crypto.randomUUID(),createdAt:new Date().toISOString(),label,source,items:files.map(f=>({id:source==='local'?crypto.randomUUID():f.id,name:f.name,size:Number(f.size)||0,transfer:'pending'}))};
 }
 function batchFileProperties(batch,item){return {sslBatch:batch.id,sslBatchItem:item.id}}
-function importDialog(){modal(`<div class="row between"><h2>Novo acervo.</h2><button data-close aria-label="Fechar janela"><svg class="samuka-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="muted">Importe áudios de pastas do Drive, do dispositivo ou de arquivos ZIP. As pastas de origem não serão copiadas: o Worker classifica cada áudio e cria as categorias corretas.</p><label>Link de uma pasta do Drive</label><input id="folderLink" placeholder="https://drive.google.com/drive/folders/…"><label>Arquivo de fontes (JSON privado, opcional)</label><input type="file" id="sourcesFile" accept=".json,application/json"><label>Áudios ou ZIP do dispositivo</label><p class="muted">Até 500 MiB por arquivo. Não é necessário escolher música ou efeito.</p><input id="localFiles" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aac,.aiff,.aif,.opus,.wma,.zip,application/zip" multiple><label><input id="permit" type="checkbox" style="width:auto"> Tenho autorização para conservar e utilizar estes arquivos.</label><div class="row"><button id="upload" class="primary">Importação inteligente</button></div><p id="progress" role="status" class="muted"></p><button id="cancel" hidden>Parar após arquivo atual</button>`);let cancel=false;$('#cancel').onclick=()=>{cancel=true;progress('Cancelamento solicitado…')};const progress=s=>{const p=$('#progress');if(p)p.textContent=s};
+function importDialog(){modal(`<div class="row between"><h2>Novo acervo.</h2><button data-close aria-label="Fechar janela"><svg class="samuka-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="muted">Importe áudios de pastas do Drive, do dispositivo ou de arquivos ZIP. As pastas de origem não serão copiadas: o Worker classifica cada áudio e cria as categorias corretas.</p><label>Link de uma pasta do Drive</label><input id="folderLink" placeholder="https://drive.google.com/drive/folders/…"><label>Arquivo de fontes (JSON privado, opcional)</label><input type="file" id="sourcesFile" accept=".json,application/json"><label>Áudios ou ZIP do dispositivo</label><p class="muted">Até 500 MiB por arquivo. Não é necessário escolher música ou efeito.</p><input id="localFiles" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aac,.aiff,.aif,.opus,.wma,.zip,application/zip" multiple><label><input id="permit" type="checkbox" style="width:auto"> Tenho autorização para conservar e utilizar estes arquivos.</label><div class="row"><button id="upload" class="primary">Importação inteligente</button></div><progress id="importTransferBar" aria-label="Arquivos transferidos no lote" style="width:100%" hidden></progress><p id="transferTotal" class="muted"></p><p id="progress" role="status" class="muted"></p><button id="cancel" hidden>Parar após arquivo atual</button>`);let cancel=false;$('#cancel').onclick=()=>{cancel=true;progress('Cancelamento solicitado…')};const progress=s=>{const p=$('#progress');if(p)p.textContent=s};
  $('#upload').onclick=async()=>{if(busy)return;if(!token){progress('Conecte o Drive primeiro.');return}if(!$('#permit').checked){progress('Confirme a autorização.');return}
  const generation=sessionGeneration,check=()=>{if(generation!==sessionGeneration||!token)throw Error('Sessão alterada. Reconecte o Drive.');};
- busy=true;cancel=false;const m=$('#modal');m.oncancel=e=>e.preventDefault();m.querySelectorAll('button').forEach(b=>b.disabled=b.id!=='cancel');$('#cancel').hidden=false;
+ const showTransfer=batch=>{
+  const bar=$('#importTransferBar'),summary=batchSummary(batch);
+  bar.hidden=false;bar.max=summary.total||1;bar.value=summary.transferred;
+  $('#transferTotal').textContent=`${summary.label} · ${summary.transferred}/${summary.total} enviados (${batchPercent(summary.transferred,summary.total)}) · ${summary.pending} aguardando · ${summary.duplicate} duplicados · ${summary.failed} falhas`;
+ };
+ busy=true;cancel=false;$('#importTransferBar').hidden=true;$('#transferTotal').textContent='';const m=$('#modal');m.oncancel=e=>e.preventDefault();m.querySelectorAll('button').forEach(b=>b.disabled=b.id!=='cancel');$('#cancel').hidden=false;
  let done=0,fail=0,skip=0;
  try{
   const selected=[],manifest=$('#sourcesFile').files[0],link=$('#folderLink').value.trim(),local=[...$('#localFiles').files];
@@ -537,6 +545,7 @@ function importDialog(){modal(`<div class="row between"><h2>Novo acervo.</h2><bu
   }
   for(const {files,batch} of imports){
    if(cancel)break;
+   showTransfer(batch);
    for(const [index,f] of files.entries()){
     if(cancel)break;
     check();
@@ -569,9 +578,9 @@ function importDialog(){modal(`<div class="row between"><h2>Novo acervo.</h2><bu
      if(/Sessão|HTTP 401|HTTP 429|HTTP 5\d\d/.test(e.message))fatal=e;
     }
     check();await storeBatch(batch,management);
+    showTransfer(batch);
     if(fatal)throw fatal;
-    const state=batchSummary(batch);
-    progress(state.label+' · '+state.transferred+'/'+state.total+' enviados · '+state.duplicate+' duplicados · '+state.failed+' falhas');
+    if(!cancel)progress('Transferência confirmada pelo Drive.');
    }
   }
   smartLastSignature=null;await refresh();progress((cancel?'Interrompido. ':'')+done+' enviados para A classificar · '+skip+' já existentes · '+fail+' falhas. O Worker organiza os áudios e atualiza o catálogo automaticamente.');
@@ -611,7 +620,7 @@ function managementDuration(n){if(n===null)return 'Calculando…';if(n<60)return
 function managementProgressHTML(data){
  const p=managementProgressModel(data,Date.now()/1000);
  if(!p)return '<section class="manage-progress"><div class="eyebrow">PROGRESSO AUTOMÁTICO</div><p class="muted">Aguardando relatório com progresso do CMD V5.</p></section>';
- const labels={import:'Operação de análise do Worker',audit:'Revisão do acervo',idle:'Revisão do acervo',complete:'Lote concluído',preserved:'Entrada preservada'};
+ const labels={import:data.progress.batchId?'Análise do lote':'Análise de entrada individual',audit:'Revisão do acervo',idle:'Revisão do acervo',complete:'Lote concluído',preserved:'Entrada preservada'};
  const active=['import','audit'].includes(p.phase),eta=p.stale?'Relatório desatualizado':!active?'—':p.pct===100?'Conferindo / finalizando':managementDuration(p.eta);
  const finish=p.eta!==null?new Date((data.updated+p.eta)*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—';
  return `<section class="manage-progress"><div class="manage-progress-top"><div><div class="eyebrow">PROGRESSO AUTOMÁTICO</div><h3>${esc(labels[p.phase]||'Processamento')}</h3></div><strong>${p.pct===null?'—':p.pct.toLocaleString('pt-BR')+'%'}</strong></div><progress aria-label="Arquivos revisados" max="100" ${p.pct===null?'':'value="'+p.pct+'"'}></progress><div class="row between"><small>${p.total===null?'Preparando contagem…':p.done.toLocaleString('pt-BR')+' de '+p.total.toLocaleString('pt-BR')+' revisados · '+(p.total-p.done).toLocaleString('pt-BR')+' restantes'}</small><small>${esc(p.step)}</small></div><div class="manage-progress-meta"><div><span>Tempo restante estimado</span><strong>${esc(eta)}</strong></div><div><span>Conclusão estimada</span><strong>${esc(finish)}</strong></div></div>${p.current?'<div class="manage-progress-current">Arquivo: '+esc(p.current)+'</div>':''}${p.phase==='import'||p.phase==='preserved'||p.phase==='complete'?'<div class="manage-progress-current">Incerto(s): '+(p.uncertain??'—')+' · Falha(s): '+(p.failed??'—')+'</div>':''}<p class="muted ${p.stale?'manage-progress-stale':''}">${p.stale?'Sem relatório recente. O Worker pode estar ocupado ou desconectado.':active?'Estimativa baseada nos tempos observados; pode mudar. A porcentagem indica revisão, não garantia de classificação.':'Aguardando novos pedidos ou próxima revisão automática.'}</p></section>`;
